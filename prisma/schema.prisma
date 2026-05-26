@@ -1,0 +1,117 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String    @id @default(uuid())
+  email        String    @unique
+  passwordHash String
+
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  cards        Card[]
+  payments     Payment[]
+
+  @@map("users")
+}
+
+model Card {
+  id                  String   @id @default(uuid())
+
+  userId              String
+
+  encryptedCardNumber String   @db.Text
+  last4               String   @db.VarChar(4)
+
+  expiryMonth         Int
+  expiryYear          Int
+
+  cardHolderName      String?  @db.VarChar(255)
+
+  token               String   @unique
+
+  createdAt           DateTime @default(now())
+
+  user                User @relation(fields: [userId], references: [id])
+
+  payments            Payment[]
+
+  @@index([userId])
+  @@index([token])
+
+  @@map("cards")
+}
+
+model Payment {
+  id                 String   @id @default(uuid())
+
+  userId             String
+  cardId             String
+
+  amount             Decimal  @db.Decimal(12, 2)
+
+  currency           String   @db.VarChar(10)
+
+  status             PaymentStatus
+
+  authorizationCode  String?  @db.VarChar(255)
+  bankReference      String?  @db.VarChar(255)
+
+  retryCount         Int      @default(0)
+
+  idempotencyKey     String?  @unique
+
+  correlationId      String
+
+  errorCode          String?  @db.VarChar(255)
+  errorMessage       String?  @db.Text
+
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  user               User @relation(fields: [userId], references: [id])
+
+  card               Card @relation(fields: [cardId], references: [id])
+
+  histories          PaymentStateHistory[]
+
+  @@index([userId])
+  @@index([cardId])
+  @@index([status])
+
+  @@map("payments")
+}
+
+model PaymentStateHistory {
+  id             String   @id @default(uuid())
+
+  paymentId      String
+
+  previousState  PaymentStatus?
+  currentState   PaymentStatus
+
+  metadata       Json?
+
+  createdAt      DateTime @default(now())
+
+  payment        Payment @relation(fields: [paymentId], references: [id])
+
+  @@index([paymentId])
+
+  @@map("payment_state_history")
+}
+
+enum PaymentStatus {
+	INITIATED
+	PROCESSING
+	AUTHORIZED
+	CAPTURED
+	FAILED
+	RETRYING
+}
